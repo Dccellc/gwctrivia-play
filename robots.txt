@@ -1,2 +1,3 @@
 User-agent: *
-Disallow: /
+Disallow: /analytics
+Sitemap: https://gwctrivia.com/sitemap.xml
