@@ -49,6 +49,8 @@
  * Since 10 December 2026 "Post your score on X" sends { button: "xpost" }, which adds one to `posted_x`, and the X
  * button of the results screen's follow row { button: "xfollow" }, which adds one to `followed_x`, once a day each from
  * each device (Chris: "Should we add a post to x button on the victory lane page?", then "Yes").
+ * Since the same day the pocket card's QR code, gwctrivia.com/#card, sends { button: "card" }, once a day from each
+ * device, which adds one to `scanned_card` (Chris: "could be a barcode scanned stat").
  *
  * Since 12 November 2026 it also puts each day's set up at 4 a.m. by itself (Chris, after GitHub never started the
  * 4 a.m. job that morning: "You start the job now and create the fix"). Every later day waits, sealed as the site seals
@@ -90,6 +92,7 @@ const BUTTON = {
   follow: "followed",
   xpost: "posted_x",
   xfollow: "followed_x",
+  card: "scanned_card",
 };
 
 // made the first time a note arrives, if it is not there yet
@@ -107,10 +110,11 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS daily (
   pictured INTEGER NOT NULL DEFAULT 0,
   followed INTEGER NOT NULL DEFAULT 0,
   posted_x INTEGER NOT NULL DEFAULT 0,
-  followed_x INTEGER NOT NULL DEFAULT 0
+  followed_x INTEGER NOT NULL DEFAULT 0,
+  scanned_card INTEGER NOT NULL DEFAULT 0
 )`;
 // columns added after the table was first made, added to a table that lacks them
-const ADDED = ["shared", "copied", "on_this_day", "pictured", "followed", "posted_x", "followed_x"];
+const ADDED = ["shared", "copied", "on_this_day", "pictured", "followed", "posted_x", "followed_x", "scanned_card"];
 
 /** Runs one count; makes the table, or adds a missing column, the first time it is needed, and tries once more. */
 async function run(env, statement) {
