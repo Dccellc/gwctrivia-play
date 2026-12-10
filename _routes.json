@@ -3,6 +3,7 @@
   "include": [
     "/",
     "/card/*",
+    "/s/*",
     "/api/*",
     "/analytics/*"
   ],

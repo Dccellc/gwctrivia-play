@@ -2,7 +2,8 @@
  * gwctrivia.com's daily count (Chris, 10 November 2026: "i want to know daily players and returning players").
  *
  * Cloudflare Pages runs this file for /api/* and /analytics/* (_routes.json beside it), and since 27 November 2026 for the
- * page itself, "/", and a score link's card picture, "/card/*" (scorePage and cardImage, below); every other file, the day
+ * page itself, "/", and a score link's card picture, "/card/*" (scorePage and cardImage, below), and since 10 December
+ * 2026 for the short score link of the X post, "/s/*" (shortScore); every other file, the day
  * files included, is served as it is. Since 17 November 2026 the day files no longer come through here (Chris, asking
  * whether the site is ready for thousands of players at once): the free plan allows this file 100,000 requests a day,
  * about 10,000 players, and past that the game could not have loaded its day. A plain file has no such limit.
@@ -563,6 +564,29 @@ function scoreFlagName(s) {
   return "red";
 }
 
+/**
+ * gwctrivia.com/s/aB3kZ9xQ, the short score link of the X post (site/src/scoreLink.ts shortScoreCode; Chris, 10 December
+ * 2026, "Short link"): base 62, days since 1 January 2020 and the five scores as base-101 digits. Sent on with a 302 to
+ * the full score link, /?s=YYYY-MM-DD-a-b-c-d-e, whose page and card are scorePage's; X's crawler follows it and draws
+ * the score card. A code that does not unpack to a date and five scores of 0 to 100 goes to the home page.
+ */
+const SHORT_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const SHORT_EPOCH = Date.UTC(2020, 0, 1);
+function shortScore(url, code) {
+  let n = 0;
+  for (const c of code) n = n * 62 + SHORT_DIGITS.indexOf(c);
+  const scores = [];
+  for (let i = 0; i < 5; i++) {
+    scores.unshift(n % 101);
+    n = Math.floor(n / 101);
+  }
+  const date = new Date(SHORT_EPOCH + n * 86_400_000).toISOString().slice(0, 10);
+  const param = `${date}-${scores.join("-")}`;
+  const ok = n >= 1 && n < 20_000 && readScoreParam(param);
+  const to = ok ? `${url.origin}/?s=${param}` : `${url.origin}/`;
+  return new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "public, max-age=86400" } });
+}
+
 /** YYYY-MM-DD-a-b-c-d-e, five scores of 0 to 100, read; null when it is anything else. */
 function readScoreParam(param) {
   const m = /^(\d{4})-(\d{2})-(\d{2})((?:-\d{1,3}){5})$/.exec(param || "");
@@ -794,6 +818,9 @@ export default {
         return env.ASSETS.fetch(request);
       }
     }
+    // a short score link, gwctrivia.com/s/<code>, sent on to the full one (shortScore)
+    const short = url.pathname.match(/^\/s\/([0-9A-Za-z]{1,8})$/);
+    if (short) return shortScore(url, short[1]);
     // a score link's card picture (cardImage)
     const card = url.pathname.match(/^\/card\/([0-9-]+)\.png$/);
     if (card) return cardResponse(request, env, url, card[1]);
