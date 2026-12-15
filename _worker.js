@@ -58,7 +58,10 @@
  * Since 15 December 2026 the game sends { button: "open" } once the day's game has loaded, which adds one to `opened`,
  * and { button: "go" } when the start screen's Green Flag button is pressed, which adds one to `pressed_go`, once a day
  * each from each device (Chris: "Will it tell me just that they went to the site, but they never hit go for the first
- * question?", then "Yes").
+ * question?", then "Yes"). Since the same day those two notes also carry { from: "instagram" | "facebook" | "app" |
+ * "browser" | "robot" }, the kind of browser (game.ts browserKind), which adds one to `opened_<kind>` or `go_<kind>`
+ * as well, so the analytics page can show where the ones who leave before Start opened the game. A note without it
+ * (a page opened before then) adds to the total only.
  *
  * Since 12 November 2026 it also puts each day's set up at 4 a.m. by itself (Chris, after GitHub never started the
  * 4 a.m. job that morning: "You start the job now and create the fix"). Every later day waits, sealed as the site seals
@@ -106,6 +109,10 @@ const BUTTON = {
   open: "opened",
   go: "pressed_go",
 };
+// the kinds of browser the opening and Start notes name, and the column prefix of each note's split
+const FROM = { instagram: 1, facebook: 1, app: 1, browser: 1, robot: 1 };
+const FROM_PREFIX = { open: "opened", go: "go" };
+const FROM_COLUMNS = Object.values(FROM_PREFIX).flatMap((p) => Object.keys(FROM).map((k) => `${p}_${k}`));
 
 // made the first time a note arrives, if it is not there yet
 const SCHEMA = `CREATE TABLE IF NOT EXISTS daily (
@@ -127,11 +134,12 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS daily (
   shared_facebook INTEGER NOT NULL DEFAULT 0,
   followed_facebook INTEGER NOT NULL DEFAULT 0,
   opened INTEGER NOT NULL DEFAULT 0,
-  pressed_go INTEGER NOT NULL DEFAULT 0
+  pressed_go INTEGER NOT NULL DEFAULT 0,
+  ${FROM_COLUMNS.map((c) => `${c} INTEGER NOT NULL DEFAULT 0`).join(",\n  ")}
 )`;
 // columns added after the table was first made, added to a table that lacks them
 const ADDED = ["shared", "copied", "on_this_day", "pictured", "followed", "posted_x", "followed_x", "scanned_card", "shared_facebook",
-  "followed_facebook", "opened", "pressed_go"];
+  "followed_facebook", "opened", "pressed_go", ...FROM_COLUMNS];
 
 /** Runs one count; makes the table, or adds a missing column, the first time it is needed, and tries once more. */
 async function run(env, statement) {
@@ -286,6 +294,22 @@ async function noteField(request, field, allowed) {
     if (text.length > 200) return null;
     const value = JSON.parse(text)[field];
     return typeof value === "string" && Object.hasOwn(allowed, value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A button note, { button } and, on the opening and Start notes, { from }: both checked against their lists. */
+async function pressNote(request) {
+  try {
+    const text = await request.text();
+    if (text.length > 200) return null;
+    const note = JSON.parse(text);
+    if (typeof note.button !== "string" || !Object.hasOwn(BUTTON, note.button)) return null;
+    const from = typeof note.from === "string" && Object.hasOwn(FROM, note.from) && Object.hasOwn(FROM_PREFIX, note.button)
+      ? note.from
+      : null;
+    return { button: note.button, from };
   } catch {
     return null;
   }
@@ -1001,12 +1025,17 @@ export default {
            returning_players = returning_players + ?2, ${column} = ${column} + 1`,
       ).bind(gameDate(), back === "new" ? 0 : 1);
     } else {
-      const button = await noteField(request, "button", BUTTON);
-      if (!button) return answer(400);
-      const column = BUTTON[button];
+      const note = await pressNote(request);
+      if (!note) return answer(400);
+      const column = BUTTON[note.button];
+      // the opening and Start notes also add to their kind of browser's column (both names come from the lists above)
+      const split = note.from ? `${FROM_PREFIX[note.button]}_${note.from}` : null;
       add = env.DB.prepare(
-        `INSERT INTO daily (date, ${column}) VALUES (?1, 1)
-         ON CONFLICT(date) DO UPDATE SET ${column} = ${column} + 1`,
+        split
+          ? `INSERT INTO daily (date, ${column}, ${split}) VALUES (?1, 1, 1)
+             ON CONFLICT(date) DO UPDATE SET ${column} = ${column} + 1, ${split} = ${split} + 1`
+          : `INSERT INTO daily (date, ${column}) VALUES (?1, 1)
+             ON CONFLICT(date) DO UPDATE SET ${column} = ${column} + 1`,
       ).bind(gameDate());
     }
     try {
