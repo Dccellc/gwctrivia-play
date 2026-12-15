@@ -54,6 +54,10 @@
  * Since 13 December 2026 "Share your score on Facebook" sends { button: "fbpost" }, which adds one to `shared_facebook`,
  * and the follow row's Facebook button { button: "fbfollow" }, which adds one to `followed_facebook`, once a day each
  * from each device (Chris: "do we need a button on the victory lane that says share on Facebook?").
+ * Since 15 December 2026 the game sends { button: "open" } once the day's game has loaded, which adds one to `opened`,
+ * and { button: "go" } when the start screen's Green Flag button is pressed, which adds one to `pressed_go`, once a day
+ * each from each device (Chris: "Will it tell me just that they went to the site, but they never hit go for the first
+ * question?", then "Yes").
  *
  * Since 12 November 2026 it also puts each day's set up at 4 a.m. by itself (Chris, after GitHub never started the
  * 4 a.m. job that morning: "You start the job now and create the fix"). Every later day waits, sealed as the site seals
@@ -98,6 +102,8 @@ const BUTTON = {
   fbpost: "shared_facebook",
   fbfollow: "followed_facebook",
   card: "scanned_card",
+  open: "opened",
+  go: "pressed_go",
 };
 
 // made the first time a note arrives, if it is not there yet
@@ -118,11 +124,13 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS daily (
   followed_x INTEGER NOT NULL DEFAULT 0,
   scanned_card INTEGER NOT NULL DEFAULT 0,
   shared_facebook INTEGER NOT NULL DEFAULT 0,
-  followed_facebook INTEGER NOT NULL DEFAULT 0
+  followed_facebook INTEGER NOT NULL DEFAULT 0,
+  opened INTEGER NOT NULL DEFAULT 0,
+  pressed_go INTEGER NOT NULL DEFAULT 0
 )`;
 // columns added after the table was first made, added to a table that lacks them
 const ADDED = ["shared", "copied", "on_this_day", "pictured", "followed", "posted_x", "followed_x", "scanned_card", "shared_facebook",
-  "followed_facebook"];
+  "followed_facebook", "opened", "pressed_go"];
 
 /** Runs one count; makes the table, or adds a missing column, the first time it is needed, and tries once more. */
 async function run(env, statement) {
