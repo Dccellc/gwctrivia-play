@@ -3,7 +3,8 @@
  *
  * Cloudflare Pages runs this file for /api/* and /analytics/* (_routes.json beside it), and since 27 November 2026 for the
  * page itself, "/", and a score link's card picture, "/card/*" (scorePage and cardImage, below), and since 10 December
- * 2026 for the short score link of the X post, "/s/*" (shortScore); every other file, the day
+ * 2026 for the short score link of the X post, "/s/*" (shortScore), and since 15 December 2026 for the scripts and styles,
+ * "/assets/*", so one asked for before it is there is never saved as the home page (serveAsset); every other file, the day
  * files included, is served as it is. Since 17 November 2026 the day files no longer come through here (Chris, asking
  * whether the site is ready for thousands of players at once): the free plan allows this file 100,000 requests a day,
  * about 10,000 players, and past that the game could not have loaded its day. A plain file has no such limit.
@@ -826,9 +827,33 @@ async function cardResponse(request, env, url, param) {
   }
 }
 
+/**
+ * The scripts and styles, /assets/* (15 December 2026). Each publish names them anew, and for about 40 seconds after one
+ * the page can name a new script before Cloudflare hands it out. A file not there yet came back as the home page with
+ * the scripts' year-long cache header (_headers), and Cloudflare's Chicago location kept the home page under the game's
+ * script name: a blank game there (Chris, the same day: "Yes, yes" to closing that). So a script or style asked for here
+ * that comes back as a page is asked for once more past any saved copy, and if it still is not there the answer is "not
+ * found", never saved, so the next try gets the real file.
+ */
+const pageInPlace = (r) => r.ok && (r.headers.get("content-type") || "").includes("text/html");
+
+async function serveAsset(request, env, url) {
+  const res = await env.ASSETS.fetch(request);
+  if (!pageInPlace(res)) return res;
+  const fresh = new URL(url);
+  fresh.searchParams.set("fresh", Date.now().toString(36));
+  const again = await env.ASSETS.fetch(new Request(fresh, request));
+  if (!pageInPlace(again)) return again;
+  return new Response("This file is not here yet. It arrives within a minute or two of a new version: try again.", {
+    status: 404,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/assets/")) return serveAsset(request, env, url);
     // the page itself, only so a score link's card says the score (scorePage); everything else is index.html as before
     if (url.pathname === "/") {
       if (!url.searchParams.has("s") || !["GET", "HEAD"].includes(request.method)) return env.ASSETS.fetch(request);

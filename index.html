@@ -4,6 +4,29 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0d0d0d" />
+    <!-- if the game's script does not load (for a minute or two after a new version is published the page can name a
+         script Cloudflare does not hand out yet), try the page again in 5 seconds, up to 3 times; src/main.tsx clears
+         the count once the game starts (15 December 2026) -->
+    <script>
+      addEventListener(
+        "error",
+        function (e) {
+          var t = e.target;
+          if (!t || t.tagName !== "SCRIPT" || !/\/assets\/index-/.test(t.src || "")) return;
+          try {
+            var n = Number(sessionStorage.getItem("gwc:script-retry") || 0);
+            if (n >= 3) return;
+            sessionStorage.setItem("gwc:script-retry", String(n + 1));
+          } catch (_) {
+            return;
+          }
+          setTimeout(function () {
+            location.reload();
+          }, 5000);
+        },
+        true,
+      );
+    </script>
     <title>Green White Checkered — daily stock car trivia</title>
     <meta
       name="description"
@@ -26,7 +49,7 @@
     <meta property="og:image:height" content="520" />
     <meta property="og:image:alt" content="Green White Checkered daily trivia" />
     <meta name="twitter:card" content="summary" />
-    <script type="module" crossorigin src="./assets/index-s089Qnt2.js"></script>
+    <script type="module" crossorigin src="./assets/index-DYwQypEm.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-Pfpi_9bf.css">
   </head>
   <body>
