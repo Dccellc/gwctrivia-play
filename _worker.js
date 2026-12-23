@@ -1041,8 +1041,14 @@ const NAME_SCHEMA = `CREATE TABLE IF NOT EXISTS name_days (
   missed INTEGER NOT NULL DEFAULT 0,
   helped INTEGER NOT NULL DEFAULT 0,
   free_letters INTEGER NOT NULL DEFAULT 0,
-  shared INTEGER NOT NULL DEFAULT 0
+  shared INTEGER NOT NULL DEFAULT 0,
+  back_from_yesterday INTEGER NOT NULL DEFAULT 0,
+  back_within_a_week INTEGER NOT NULL DEFAULT 0,
+  back_after_longer INTEGER NOT NULL DEFAULT 0
 )`;
+/** how long since a returning player last played it: in the note from the start, kept from the evening of its first day (23 December
+ * 2026), before anyone could come back to it, so columns added to the table made that afternoon */
+const NAME_ADDED = ["back_from_yesterday", "back_within_a_week", "back_after_longer"];
 
 /** What a last-name note adds, by column: { step: "open" | "play" | "done" | "share", date }, "play" with { back } as
  * /api/played has it, and "done" with the guesses it took (0: not found) and the free letters. null: not such a note. */
@@ -1058,7 +1064,7 @@ async function nameNote(request, now = new Date()) {
     if (step === "share") return { date, add: { shared: 1 } };
     if (step === "play") {
       if (typeof back !== "string" || !Object.hasOwn(BACK, back)) return null;
-      return { date, add: { players: 1, returning_players: back === "new" ? 0 : 1 } };
+      return { date, add: { players: 1, ...(back === "new" ? {} : { returning_players: 1, [BACK[back]]: 1 }) } };
     }
     if (step !== "done" || !Number.isInteger(took) || took < 0 || took > 5 || !Number.isInteger(free) || free < 0 || free > 14) return null;
     return { date, add: { finished: 1, [took ? `got${took}` : "missed"]: 1, helped: free ? 1 : 0, free_letters: free } };
@@ -1080,8 +1086,13 @@ async function countName(request, env) {
     try {
       await add.run();
     } catch (e) {
-      if (!/no such table/i.test(String(e))) throw e;
-      await env.DB.prepare(NAME_SCHEMA).run();
+      const why = String(e);
+      if (/no such table/i.test(why)) await env.DB.prepare(NAME_SCHEMA).run();
+      else if (/no such column|has no column/i.test(why)) {
+        for (const c of NAME_ADDED) {
+          await env.DB.prepare(`ALTER TABLE name_days ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`).run().catch(() => {});
+        }
+      } else throw e;
       await add.run();
     }
   } catch {
