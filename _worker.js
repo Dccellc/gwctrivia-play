@@ -63,6 +63,11 @@
  * as well, so the analytics page can show where the ones who leave before Start opened the game. A note without it
  * (a page opened before then) adds to the total only.
  *
+ * The last-name game (site/src/NameGame.tsx), once it is on, sends { step: "open" | "play" | "done" | "share", date } to
+ * /api/name, once a day each from each device: "play", its first guess, with how long since the device last played it, and
+ * "done" with how many guesses it took and how many free letters, never what was guessed. This adds them to that day's row
+ * of the table `name_days` (countName; Chris, 23 December 2026: "Yes").
+ *
  * Since 12 November 2026 it also puts each day's set up at 4 a.m. by itself (Chris, after GitHub never started the
  * 4 a.m. job that morning: "You start the job now and create the fix"). Every later day waits, sealed as the site seals
  * it, in the same D1 database, table `held_days`; days/held.json on the site names each one's SHA-256 and day 1's date.
@@ -519,7 +524,7 @@ async function setPosted(env, note) {
 }
 
 // the tables whose rows are dated by game date (`date`), and so the ones the trial's counts sit in
-const COUNT_TABLES = ["daily", "question_scores", "score_bands"];
+const COUNT_TABLES = ["daily", "question_scores", "score_bands", "name_days"];
 
 /** POST /api/clear-counts: the rows dated before `before` in each counts table, removed only when `clear` is true. */
 async function clearCounts(env, note) {
@@ -576,7 +581,14 @@ async function readCounts(env) {
   } catch (e) {
     if (!/no such table/i.test(String(e))) throw e;
   }
-  return new Response(JSON.stringify({ today: gameDate(), rows, scores, bands }), {
+  // the last-name game's own totals, once it is on (countName)
+  let names = [];
+  try {
+    names = (await env.DB.prepare("SELECT * FROM name_days ORDER BY date").all()).results ?? [];
+  } catch (e) {
+    if (!/no such table/i.test(String(e))) throw e;
+  }
+  return new Response(JSON.stringify({ today: gameDate(), rows, scores, bands, names }), {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 }
@@ -832,16 +844,16 @@ async function cardImage(env, origin, p) {
   return encodePng(img, W, H);
 }
 
-/** gwctrivia.com/card/<score link>.png */
-async function cardResponse(request, env, url, param) {
+/** gwctrivia.com/card/<score link>.png, and card/n-<code>.png, the last-name game's (nameImage) */
+async function cardResponse(request, env, url, param, read = readScoreParam, draw = cardImage) {
   if (!["GET", "HEAD"].includes(request.method)) return answer(405);
-  const p = readScoreParam(param);
+  const p = read(param);
   if (!p) return new Response("Not found", { status: 404 });
   const cache = caches.default;
   const kept = await cache.match(request);
   if (kept) return kept;
   try {
-    const res = new Response(await cardImage(env, url.origin, p), {
+    const res = new Response(await draw(env, url.origin, p), {
       headers: { "content-type": "image/png", "cache-control": "public, max-age=31536000, immutable" },
     });
     if (request.method === "GET") await cache.put(request, res.clone());
@@ -849,6 +861,233 @@ async function cardResponse(request, env, url, param) {
   } catch {
     return env.ASSETS.fetch(new Request(`${url.origin}/logo.jpg`));
   }
+}
+
+/**
+ * The last-name game's shared result, gwctrivia.com/?n=4kQz81bTx0Pa7 (Chris, 23 December 2026, "Yes" to getting its picture,
+ * its count and its wording ready). site/src/nameLink.ts nameCode packs the day, the guesses it took, the free letters and
+ * each guess's colors into the link, never a letter or the name; this reads it back, titles the page "December 23 · Name
+ * Rail: got it in 3" and draws its card, /card/n-<code>.png, laid out as the score card is and as the card Chris saw in the
+ * playground (site/src/nameCard.ts). Its letters and digits are the score card's own pieces, and its logo and "DNF"
+ * name-pieces.json's (scripts/name-card-pieces.mjs), which is on the site only while the game is (publish-test.sh). A code
+ * this cannot read gets the plain page, and a card it cannot draw the logo.
+ */
+const NAME_GAME = "Name Rail"; // site/src/NameGame.tsx NAME_GAME
+const NAME_CARD_DESIGN = 1; // site/src/scoreLink.ts NAME_CARD_DESIGN
+const NAME_NUMBERS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const NAME_MARKS = ["no", "place", "right", "empty"];
+
+/** site/src/nameLink.ts readNameCode. */
+function readNameCode(code) {
+  if (!/^[0-9A-Za-z]{4,40}$/.test(code || "")) return null;
+  let n = 0n;
+  for (const c of code) n = n * 62n + BigInt(SHORT_DIGITS.indexOf(c));
+  const pop = (base) => {
+    const v = Number(n % BigInt(base));
+    n /= BigInt(base);
+    return v;
+  };
+  const rows = pop(6);
+  const size = pop(16);
+  const free = pop(16);
+  const took = pop(6);
+  const days = pop(32768);
+  if (size < 2 || size > 14 || free > size || days < 2525 || (took && rows !== took - 1)) return null;
+  const marks = Array.from({ length: rows }, () => Array(size).fill("no"));
+  for (let r = rows - 1; r >= 0; r--) for (let i = size - 1; i >= 0; i--) marks[r][i] = NAME_MARKS[pop(4)];
+  if (n > 0n) return null;
+  if (took) marks.push(Array(size).fill("right"));
+  const date = new Date(SHORT_EPOCH + days * 86_400_000);
+  return { code, month: date.getUTCMonth() + 1, day: date.getUTCDate(), took, free, size, marks };
+}
+
+/** " with two free letters", or nothing. */
+const nameFree = (p) => (p.free ? ` with ${NAME_NUMBERS[p.free] ?? p.free} free letter${p.free === 1 ? "" : "s"}` : "");
+/** site/src/NameGame.tsx nameTitle. */
+const nameTitle = (p) =>
+  `${SCORE_MONTHS[p.month - 1]} ${p.day} · ${NAME_GAME}: ${p.took ? `got it in ${p.took}${nameFree(p)}` : "it got away"}`;
+const nameAlt = (p) =>
+  `${SCORE_MONTHS[p.month - 1]} ${p.day}, ${NAME_GAME}, a driver's last name of ${p.size} letters: ` +
+  `${p.took ? `found in ${p.took} of 5 guesses${nameFree(p)}` : "not found"}.`;
+
+/** gwctrivia.com/?n=…: the page, its title and card picture saying the result, as scorePage does for ?s=. */
+async function namePage(request, env, url) {
+  const page = await env.ASSETS.fetch(request);
+  const p = readNameCode(url.searchParams.get("n"));
+  if (!p || !pageInPlace(page)) return page;
+  const title = nameTitle(p);
+  const to = (value) => ({
+    element(e) {
+      e.setAttribute("data-plain", e.getAttribute("content") || "");
+      e.setAttribute("content", value);
+    },
+  });
+  const out = new HTMLRewriter()
+    .on("title", { element: (e) => void e.setInnerContent(title) })
+    .on('meta[property="og:title"]', to(title))
+    .on('meta[property="og:url"]', to(`${CARD_ORIGIN}/?n=${p.code}`))
+    .on('meta[property="og:image"]', to(`${CARD_ORIGIN}/card/n-${p.code}.png?v=${NAME_CARD_DESIGN}`))
+    .on('meta[property="og:image:width"]', to("1200"))
+    .on('meta[property="og:image:height"]', to("630"))
+    .on('meta[property="og:image:alt"]', to(nameAlt(p)))
+    .on('meta[name="twitter:card"]', to("summary_large_image"))
+    .transform(page);
+  const res = new Response(out.body, out);
+  res.headers.delete("etag");
+  return res;
+}
+
+let namePieces = null;
+function loadNamePieces(env, origin) {
+  namePieces ??= (async () => {
+    const r = await env.ASSETS.fetch(new Request(`${origin}/name-pieces.json`));
+    if (!r.ok || pageInPlace(r)) throw new Error(`name-pieces.json: ${r.status}`);
+    const j = await r.json();
+    const piece = async (p) => ({ ...p, rgba: await inflate(p.data) });
+    const k = await loadCardPieces(env, origin);
+    // the score card's yellow letters again in white and gray
+    const tint = (c) => ({
+      ...k.date,
+      glyphs: Object.fromEntries(
+        Object.entries(k.date.glyphs).map(([ch, g]) => {
+          const rgba = g.rgba.slice();
+          for (let i = 0; i < rgba.length; i += 4) rgba.set(c, i);
+          return [ch, { ...g, rgba }];
+        }),
+      ),
+    });
+    return { k, logo: await piece(j.logo), dnf: await piece(j.dnf), white: tint([244, 244, 242]), gray: tint([167, 171, 179]) };
+  })().catch((e) => {
+    namePieces = null;
+    throw e;
+  });
+  return namePieces;
+}
+
+/** A box with rounded corners, its edges blended; `color` is [r, g, b], or a function of the pixel in the box. */
+function roundBox(img, W, x, y, w, h, r, color) {
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const dx = Math.max(r - i - 0.5, i + 0.5 - (w - r), 0);
+      const dy = Math.max(r - j - 0.5, j + 0.5 - (h - r), 0);
+      const a = dx && dy ? Math.min(1, Math.max(0, r - Math.hypot(dx, dy) + 0.5)) : 1;
+      if (!a) continue;
+      const c = typeof color === "function" ? color(i, j) : color;
+      const d = ((y + j) * W + x + i) * 4;
+      for (let n = 0; n < 3; n++) img[d + n] = Math.round(img[d + n] + (c[n] - img[d + n]) * a);
+    }
+  }
+}
+
+const NAME_INK = [13, 13, 13];
+// site/src/nameCard.ts NAME_COLORS
+const NAME_COLORS = { right: [29, 111, 224], place: [244, 244, 242], no: [58, 62, 70], empty: [31, 34, 40] };
+
+async function nameImage(env, origin, p) {
+  const { k, logo, dnf, white, gray } = await loadNamePieces(env, origin);
+  const { w: W, h: H } = k.size;
+  const img = k.background.rgba.slice();
+  // the score card's top, with this game's logo, and its five panels gone
+  roundBox(img, W, 40, 50, 220, 220, 0, NAME_INK);
+  roundBox(img, W, 0, 280, W, H - 280, 0, NAME_INK);
+  blit(img, W, H, logo, 46, 56);
+  const s = k.date.spacing;
+  const dot = drawText(img, W, H, k.date, `${SCORE_MONTHS[p.month - 1].toUpperCase()} ${p.day}`, 296, 118, s) + 17;
+  roundBox(img, W, Math.round(dot), 104, 7, 7, 3.5, [245, 196, 0]);
+  drawText(img, W, H, k.date, NAME_GAME.toUpperCase(), Math.round(dot) + 24, 118, s);
+  // the result, higher when the free letters go under it
+  const y = p.free && p.took ? 224 : 232;
+  let end = 296 + dnf.adv;
+  if (p.took) end = drawText(img, W, H, k.total, String(p.took), 292, y);
+  else blit(img, W, H, dnf, 296, y + dnf.dy);
+  drawText(img, W, H, gray, p.took ? "OF 5 GUESSES" : "IT GOT AWAY", end + 16, y, p.took ? s : 2);
+  if (p.free && p.took) drawText(img, W, H, white, nameFree(p).trim().toUpperCase(), 296, 269, s);
+  // the guesses in one panel, and beside them what the friend is asked
+  roundBox(img, W, 32, 290, 1136, 300, 24, [47, 50, 56]);
+  roundBox(img, W, 35, 293, 1130, 294, 21, [23, 24, 27]);
+  const rows = p.marks.length ? p.marks : [Array(p.size).fill("no")];
+  const gap = 8;
+  const S = p.size > 12 ? 40 : 48;
+  const top = Math.round(440 - (rows.length * S + (rows.length - 1) * gap) / 2);
+  rows.forEach((row, r) =>
+    row.forEach((m, i) => {
+      const c = S / 8;
+      // the right place carries a checkered strip along its foot, as on the board
+      const color = m !== "right" ? NAME_COLORS[m] : (px, py) =>
+        py < S - 2 * c ? NAME_COLORS.right : (Math.floor(px / c) + Math.floor((py - (S - 2 * c)) / c)) % 2 ? NAME_INK : [244, 244, 242];
+      roundBox(img, W, 72 + i * (S + gap), top + r * (S + gap), S, S, 7, color);
+    }),
+  );
+  const mid = (72 + p.size * (S + gap) + 1140) / 2;
+  const line = (set, text, at) => drawText(img, W, H, set, text, mid - textWidth(set, text, s) / 2, at, s);
+  line(white, "NAME THE DRIVER", 404);
+  line(gray, `${p.size} LETTERS`, 456);
+  line(gray, "5 GUESSES", 500);
+  return encodePng(img, W, H);
+}
+
+/** The last-name game's own totals, one row a game day (site/src/game.ts countName). */
+const NAME_SCHEMA = `CREATE TABLE IF NOT EXISTS name_days (
+  date TEXT PRIMARY KEY,
+  opened INTEGER NOT NULL DEFAULT 0,
+  players INTEGER NOT NULL DEFAULT 0,
+  returning_players INTEGER NOT NULL DEFAULT 0,
+  finished INTEGER NOT NULL DEFAULT 0,
+  got1 INTEGER NOT NULL DEFAULT 0,
+  got2 INTEGER NOT NULL DEFAULT 0,
+  got3 INTEGER NOT NULL DEFAULT 0,
+  got4 INTEGER NOT NULL DEFAULT 0,
+  got5 INTEGER NOT NULL DEFAULT 0,
+  missed INTEGER NOT NULL DEFAULT 0,
+  helped INTEGER NOT NULL DEFAULT 0,
+  free_letters INTEGER NOT NULL DEFAULT 0,
+  shared INTEGER NOT NULL DEFAULT 0
+)`;
+
+/** What a last-name note adds, by column: { step: "open" | "play" | "done" | "share", date }, "play" with { back } as
+ * /api/played has it, and "done" with the guesses it took (0: not found) and the free letters. null: not such a note. */
+async function nameNote(request, now = new Date()) {
+  try {
+    const text = await request.text();
+    if (text.length > 200) return null;
+    const { step, date, back, took, free } = JSON.parse(text);
+    const today = gameDate(now);
+    const yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
+    if (date !== today && date !== yesterday) return null;
+    if (step === "open") return { date, add: { opened: 1 } };
+    if (step === "share") return { date, add: { shared: 1 } };
+    if (step === "play") {
+      if (typeof back !== "string" || !Object.hasOwn(BACK, back)) return null;
+      return { date, add: { players: 1, returning_players: back === "new" ? 0 : 1 } };
+    }
+    if (step !== "done" || !Number.isInteger(took) || took < 0 || took > 5 || !Number.isInteger(free) || free < 0 || free > 14) return null;
+    return { date, add: { finished: 1, [took ? `got${took}` : "missed"]: 1, helped: free ? 1 : 0, free_letters: free } };
+  } catch {
+    return null;
+  }
+}
+
+/** POST /api/name */
+async function countName(request, env) {
+  const note = await nameNote(request);
+  if (!note) return answer(400);
+  const columns = Object.keys(note.add); // names from nameNote's own lists, never from the note
+  const add = env.DB.prepare(
+    `INSERT INTO name_days (date, ${columns.join(", ")}) VALUES (?1, ${columns.map((_, i) => `?${i + 2}`).join(", ")})
+     ON CONFLICT(date) DO UPDATE SET ${columns.map((c, i) => `${c} = ${c} + ?${i + 2}`).join(", ")}`,
+  ).bind(note.date, ...columns.map((c) => note.add[c]));
+  try {
+    try {
+      await add.run();
+    } catch (e) {
+      if (!/no such table/i.test(String(e))) throw e;
+      await env.DB.prepare(NAME_SCHEMA).run();
+      await add.run();
+    }
+  } catch {
+    return answer(500);
+  }
+  return answer(204);
 }
 
 /**
@@ -880,9 +1119,10 @@ export default {
     if (url.pathname.startsWith("/assets/")) return serveAsset(request, env, url);
     // the page itself, only so a score link's card says the score (scorePage); everything else is index.html as before
     if (url.pathname === "/") {
-      if (!url.searchParams.has("s") || !["GET", "HEAD"].includes(request.method)) return env.ASSETS.fetch(request);
+      const name = url.searchParams.has("n"); // the last-name game's result (namePage)
+      if (!(name || url.searchParams.has("s")) || !["GET", "HEAD"].includes(request.method)) return env.ASSETS.fetch(request);
       try {
-        return await scorePage(request, env, url);
+        return await (name ? namePage : scorePage)(request, env, url);
       } catch {
         return env.ASSETS.fetch(request);
       }
@@ -893,6 +1133,8 @@ export default {
     // a score link's card picture (cardImage)
     const card = url.pathname.match(/^\/card\/([0-9-]+)\.png$/);
     if (card) return cardResponse(request, env, url, card[1]);
+    const nameCard = url.pathname.match(/^\/card\/n-([0-9A-Za-z]{4,40})\.png$/);
+    if (nameCard) return cardResponse(request, env, url, nameCard[1], readNameCode, nameImage);
     // gwctrivia.com/analytics (src/Analytics.tsx) with a slash after it would read its scripts from /analytics/assets/,
     // which do not exist; the page's one address is /analytics
     if (url.pathname.startsWith("/analytics/")) return Response.redirect(`${url.origin}/analytics`, 301);
@@ -960,7 +1202,7 @@ export default {
       }
     }
     const counts = url.pathname === "/api/counts";
-    if (!counts && !["/api/played", "/api/pressed", "/api/scored"].includes(url.pathname)) return env.ASSETS.fetch(request);
+    if (!counts && !["/api/played", "/api/pressed", "/api/scored", "/api/name"].includes(url.pathname)) return env.ASSETS.fetch(request);
     if (request.method !== "POST") return answer(405);
     // a browser on any other site may not add to the count, or read it
     const origin = request.headers.get("origin");
@@ -974,6 +1216,8 @@ export default {
         return answer(500);
       }
     }
+
+    if (url.pathname === "/api/name") return countName(request, env);
 
     if (url.pathname === "/api/scored") {
       const n = await scoreNote(request);
