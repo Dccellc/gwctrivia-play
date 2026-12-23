@@ -2,6 +2,10 @@
   "version": 1,
   "include": [
     "/",
+    "/name-rail",
+    "/name-rail/",
+    "/namerail",
+    "/namerail/",
     "/card/*",
     "/s/*",
     "/api/*",

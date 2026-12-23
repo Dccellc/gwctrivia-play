@@ -684,6 +684,7 @@ async function scorePage(request, env, url) {
   const out = new HTMLRewriter()
     .on("title", { element: (e) => void e.setInnerContent(title) })
     .on('meta[property="og:title"]', to(title))
+    .on('meta[property="og:description"]', to("Five NASCAR questions a day. How close can you get?"))
     .on('meta[property="og:url"]', to(url.href))
     .on('meta[property="og:image"]', to(`${CARD_ORIGIN}/card/${p.param}.png?v=${CARD_DESIGN}`))
     .on('meta[property="og:image:width"]', to("1200"))
@@ -910,6 +911,56 @@ const nameAlt = (p) =>
   `${SCORE_MONTHS[p.month - 1]} ${p.day}, ${NAME_GAME}, a driver's last name of ${p.size} letters: ` +
   `${p.took ? `found in ${p.took} of 5 guesses${nameFree(p)}` : "not found"}.`;
 
+/** what a shared Name Rail link says under its title */
+const NAME_LINE = "Name the driver in five guesses. A new name every morning at 4 a.m. Eastern.";
+
+/**
+ * gwctrivia.com/name-rail (Chris, 23 December 2026: "the Google search should be able to find it by name"): the same page, which
+ * opens on Name Rail (src/main.tsx), with a title, a description, an address and the words a search engine reads that are the
+ * game's own. The sitemap lists it (scripts/package-private.mjs). The other ways of writing it are sent here.
+ */
+const NAME_PATHS = ["/name-rail", "/name-rail/", "/namerail", "/namerail/"];
+const NAME_WORDS = `
+        <h1>Name Rail: guess the NASCAR driver's last name</h1>
+        <p>
+          Name Rail is a free daily game from Green White Checkered. Every day has a new NASCAR driver's last name, from the first
+          years of the sport to today, and you get five guesses to find it.
+        </p>
+        <p>
+          Each guess colors its letters: blue is the right letter in the right spot, white is in the name but another spot. Each miss
+          gives a clue: the years he raced, his wins, his team, then his number. Stuck? Add a free letter. Then send your result to a friend. A
+          new name comes out every morning at 4 a.m. Eastern.
+        </p>
+        <p><a href="/">Play today's five NASCAR trivia questions too.</a></p>
+        <p>
+          The names and clues come from Wikipedia. Not affiliated with or endorsed by NASCAR, its drivers, teams, or sponsors.
+        </p>
+      `;
+async function nameRailPage(env, url) {
+  // the home page asked for plainly: a browser's "do you have a newer one" for it would come back with no page to change
+  const page = await env.ASSETS.fetch(new Request(`${url.origin}/`));
+  if (!pageInPlace(page)) return page;
+  const title = `${NAME_GAME}: guess the NASCAR driver's last name`;
+  const to = (value) => ({
+    element(e) {
+      e.setAttribute("data-plain", e.getAttribute("content") || "");
+      e.setAttribute("content", value);
+    },
+  });
+  const out = new HTMLRewriter()
+    .on("title", { element: (e) => void e.setInnerContent(`${title} | Green White Checkered`) })
+    .on('meta[name="description"]', to("Name Rail is a free daily NASCAR game: guess the driver's last name in five tries, with a clue after every miss. A new name every day at 4 a.m. Eastern."))
+    .on('link[rel="canonical"]', { element: (e) => void e.setAttribute("href", `${CARD_ORIGIN}/name-rail`) })
+    .on('meta[property="og:title"]', to(title))
+    .on('meta[property="og:description"]', to(NAME_LINE))
+    .on('meta[property="og:url"]', to(`${CARD_ORIGIN}/name-rail`))
+    .on("main.intro", { element: (e) => void e.setInnerContent(NAME_WORDS, { html: true }) })
+    .transform(page);
+  const res = new Response(out.body, out);
+  res.headers.delete("etag");
+  return res;
+}
+
 /** gwctrivia.com/?n=…: the page, its title and card picture saying the result, as scorePage does for ?s=. */
 async function namePage(request, env, url) {
   const page = await env.ASSETS.fetch(request);
@@ -925,6 +976,7 @@ async function namePage(request, env, url) {
   const out = new HTMLRewriter()
     .on("title", { element: (e) => void e.setInnerContent(title) })
     .on('meta[property="og:title"]', to(title))
+    .on('meta[property="og:description"]', to(NAME_LINE))
     .on('meta[property="og:url"]', to(`${CARD_ORIGIN}/?n=${p.code}`))
     .on('meta[property="og:image"]', to(`${CARD_ORIGIN}/card/n-${p.code}.png?v=${NAME_CARD_DESIGN}`))
     .on('meta[property="og:image:width"]', to("1200"))
@@ -1137,6 +1189,12 @@ export default {
       } catch {
         return env.ASSETS.fetch(request);
       }
+    }
+    // Name Rail's own address (nameRailPage)
+    if (NAME_PATHS.includes(url.pathname.toLowerCase())) {
+      if (url.pathname !== "/name-rail") return Response.redirect(`${url.origin}/name-rail`, 301);
+      if (!["GET", "HEAD"].includes(request.method)) return answer(405);
+      return nameRailPage(env, url);
     }
     // a short score link, gwctrivia.com/s/<code>, sent on to the full one (shortScore)
     const short = url.pathname.match(/^\/s\/([0-9A-Za-z]{1,8})$/);
