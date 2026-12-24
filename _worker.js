@@ -931,12 +931,12 @@ const NAME_WORDS = `
         </p>
         <p>
           Each guess colors its letters: blue is the right letter in the right spot, white is in the name but another spot. Each miss
-          gives a clue: the years he raced, his wins, his team, then his number. Stuck? Add a free letter. Then send your result to a friend. A
+          earns a hint, blurred until you tap it: the years he raced, his wins, his team, then his number. Stuck? Add a free letter. Then send your result to a friend. A
           new name comes out every morning at 4 a.m. Eastern.
         </p>
         <p><a href="/">Play today's five NASCAR trivia questions too.</a></p>
         <p>
-          The names and clues come from Wikipedia. Not affiliated with or endorsed by NASCAR, its drivers, teams, or sponsors.
+          The names and hints come from Wikipedia. Not affiliated with or endorsed by NASCAR, its drivers, teams, or sponsors.
         </p>
       `;
 async function nameRailPage(env, url) {
@@ -952,7 +952,7 @@ async function nameRailPage(env, url) {
   });
   const out = new HTMLRewriter()
     .on("title", { element: (e) => void e.setInnerContent(`${title} | Green White Checkered`) })
-    .on('meta[name="description"]', to("Name Rail is a free daily NASCAR game: guess the driver's last name in five tries, with a clue after every miss. A new name every day at 4 a.m. Eastern."))
+    .on('meta[name="description"]', to("Name Rail is a free daily NASCAR game: guess the driver's last name in five tries, with a hint after every miss if you want it. A new name every day at 4 a.m. Eastern."))
     .on('link[rel="canonical"]', { element: (e) => void e.setAttribute("href", `${CARD_ORIGIN}/name-rail`) })
     .on('meta[property="og:title"]', to(title))
     .on('meta[property="og:description"]', to(NAME_LINE))
