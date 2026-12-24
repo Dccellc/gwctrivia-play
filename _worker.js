@@ -65,7 +65,8 @@
  *
  * The last-name game (site/src/NameGame.tsx), once it is on, sends { step: "open" | "play" | "done" | "share", date } to
  * /api/name, once a day each from each device: "play", its first guess, with how long since the device last played it, and
- * "done" with how many guesses it took and how many free letters, never what was guessed. This adds them to that day's row
+ * "done" with how many guesses it took and how many free letters, never what was guessed; "share" says which button and
+ * whether it was the first pressed that day (from that evening on; Chris: "Yes"). This adds them to that day's row
  * of the table `name_days` (countName; Chris, 23 December 2026: "Yes").
  *
  * Since 12 November 2026 it also puts each day's set up at 4 a.m. by itself (Chris, after GitHub never started the
@@ -1096,24 +1097,42 @@ const NAME_SCHEMA = `CREATE TABLE IF NOT EXISTS name_days (
   shared INTEGER NOT NULL DEFAULT 0,
   back_from_yesterday INTEGER NOT NULL DEFAULT 0,
   back_within_a_week INTEGER NOT NULL DEFAULT 0,
-  back_after_longer INTEGER NOT NULL DEFAULT 0
+  back_after_longer INTEGER NOT NULL DEFAULT 0,
+  shared_text INTEGER NOT NULL DEFAULT 0,
+  shared_copy INTEGER NOT NULL DEFAULT 0,
+  shared_facebook INTEGER NOT NULL DEFAULT 0,
+  shared_instagram INTEGER NOT NULL DEFAULT 0,
+  shared_x INTEGER NOT NULL DEFAULT 0
 )`;
-/** how long since a returning player last played it: in the note from the start, kept from the evening of its first day (23 December
- * 2026), before anyone could come back to it, so columns added to the table made that afternoon */
-const NAME_ADDED = ["back_from_yesterday", "back_within_a_week", "back_after_longer"];
+/** which button a "share" note names → its column; `shared` is the players who pressed any of them */
+const NAME_SHARE = {
+  text: "shared_text",
+  copy: "shared_copy",
+  facebook: "shared_facebook",
+  instagram: "shared_instagram",
+  x: "shared_x",
+};
+/** columns added to the table made on the afternoon of its first day (23 December 2026), both that evening: how long since a
+ * returning player last played it (in the note from the start, and before anyone could come back to it), and each share button */
+const NAME_ADDED = ["back_from_yesterday", "back_within_a_week", "back_after_longer", ...Object.values(NAME_SHARE)];
 
 /** What a last-name note adds, by column: { step: "open" | "play" | "done" | "share", date }, "play" with { back } as
- * /api/played has it, and "done" with the guesses it took (0: not found) and the free letters. null: not such a note. */
+ * /api/played has it, "share" with { button, first }, and "done" with the guesses it took (0: not found) and the free
+ * letters. A "share" with no button is from a page opened before they were told apart. null: not such a note. */
 async function nameNote(request, now = new Date()) {
   try {
     const text = await request.text();
     if (text.length > 200) return null;
-    const { step, date, back, took, free } = JSON.parse(text);
+    const { step, date, back, took, free, button, first } = JSON.parse(text);
     const today = gameDate(now);
     const yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
     if (date !== today && date !== yesterday) return null;
     if (step === "open") return { date, add: { opened: 1 } };
-    if (step === "share") return { date, add: { shared: 1 } };
+    if (step === "share") {
+      if (button === undefined) return { date, add: { shared: 1 } };
+      if (typeof button !== "string" || !Object.hasOwn(NAME_SHARE, button) || typeof first !== "boolean") return null;
+      return { date, add: { ...(first ? { shared: 1 } : {}), [NAME_SHARE[button]]: 1 } };
+    }
     if (step === "play") {
       if (typeof back !== "string" || !Object.hasOwn(BACK, back)) return null;
       return { date, add: { players: 1, ...(back === "new" ? {} : { returning_players: 1, [BACK[back]]: 1 }) } };
