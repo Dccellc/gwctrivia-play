@@ -4,9 +4,6 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0d0d0d" />
-    <!-- if the game's script does not load (for a minute or two after a new version is published the page can name a
-         script Cloudflare does not hand out yet), try the page again in 5 seconds, up to 3 times; src/main.tsx clears
-         the count once the game starts (15 December 2026) -->
     <script>
       addEventListener(
         "error",
@@ -27,18 +24,11 @@
         true,
       );
     </script>
-    <!-- both games by name, so a search finds either (Chris, 23 December 2026: "the Google search should be able to find it by
-         name"); Name Rail also has an address of its own, gwctrivia.com/name-rail (cloudflare/_worker.js nameRailPage) -->
-    <title>Green White Checkered — daily stock car trivia and Name Rail</title>
+    <title>Green White Checkered: daily NASCAR trivia game</title>
     <meta name="description" content="Two free NASCAR games, new every day at 4 a.m. Eastern: five trivia questions, and Name Rail, where you guess the driver's last name in five tries." />
     <link rel="canonical" href="https://gwctrivia.com/" />
     <link rel="icon" href="gwc-icon-32.png" sizes="32x32" />
     <link rel="apple-touch-icon" href="gwc-icon-180.png" />
-    <!-- no home-screen app: the game is played in the browser only, and offers no way to install it (Chris, 18 November
-         2026: "Just get rid of the play it like an app box all together never give them the choice to do that"). With no
-         manifest Chrome makes no install offer, and a bookmark added to an iPhone's home screen opens the game in Safari,
-         with the player's saved days, never a separate copy -->
-    <!-- the card a shared link shows on Facebook, X and in text messages; the image address must be absolute -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Green White Checkered" />
     <meta property="og:title" content="Green White Checkered — daily stock car trivia" />
@@ -54,7 +44,6 @@
   </head>
   <body>
     <div id="root">
-      <!-- what search engines read without running the game; the game replaces it as it starts -->
       <main class="intro">
         <h1>Green White Checkered: daily NASCAR trivia</h1>
         <p>
