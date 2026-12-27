@@ -426,7 +426,7 @@ async function readCounts(env) {
 const SCORE_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const SCORE_WEIGHTS = [1, 1, 2, 3, 3];
 const CARD_ORIGIN = "https://gwctrivia.com";
-const CARD_DESIGN = 3;
+const CARD_DESIGN = 4;
 function scoreFlagName(s) {
   if (s >= 100) return "checkered";
   if (s >= 80) return "green";
@@ -630,7 +630,7 @@ async function cardResponse(request, env, url, param, read = readScoreParam, dra
   }
 }
 const NAME_GAME = "Name Rail";
-const NAME_CARD_DESIGN = 2;
+const NAME_CARD_DESIGN = 3;
 const NAME_NUMBERS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const NAME_MARKS = ["no", "place", "right", "empty"];
 function readNameCode(code) {
@@ -725,7 +725,7 @@ function loadNamePieces(env, origin) {
         })
       )
     });
-    return { k, logo: await piece(j.logo), dnf: await piece(j.dnf), white: tint([244, 244, 242]), gray: tint([167, 171, 179]) };
+    return { k, logo: await piece(j.logo), dnf: await piece(j.dnf), white: tint([244, 241, 234]), gray: tint([159, 176, 191]) };
   })().catch((e) => {
     namePieces = null;
     throw e;
@@ -745,8 +745,8 @@ function roundBox(img, W, x, y, w, h, r, color) {
     }
   }
 }
-const NAME_INK = [13, 13, 13];
-const NAME_COLORS = { right: [29, 111, 224], place: [244, 244, 242], no: [58, 62, 70], empty: [31, 34, 40] };
+const NAME_INK = [7, 26, 44];
+const NAME_COLORS = { right: [37, 99, 169], place: [244, 241, 234], no: [56, 80, 104], empty: [9, 30, 50] };
 async function nameImage(env, origin, p) {
   const { k, logo, dnf, white, gray } = await loadNamePieces(env, origin);
   const { w: W, h: H } = k.size;
@@ -756,7 +756,7 @@ async function nameImage(env, origin, p) {
   blit(img, W, H, logo, 46, 56);
   const s = k.date.spacing;
   const dot = drawText(img, W, H, k.date, `${SCORE_MONTHS[p.month - 1].toUpperCase()} ${p.day}`, 296, 118, s) + 17;
-  roundBox(img, W, Math.round(dot), 104, 7, 7, 3.5, [245, 196, 0]);
+  roundBox(img, W, Math.round(dot), 104, 7, 7, 3.5, [224, 173, 53]);
   drawText(img, W, H, k.date, NAME_GAME.toUpperCase(), Math.round(dot) + 24, 118, s);
   const y = p.free && p.took ? 224 : 232;
   let end = 296 + dnf.adv;
@@ -764,8 +764,8 @@ async function nameImage(env, origin, p) {
   else blit(img, W, H, dnf, 296, y + dnf.dy);
   drawText(img, W, H, gray, p.took ? "OF 5 GUESSES" : "IT GOT AWAY", end + 16, y, p.took ? s : 2);
   if (p.free && p.took) drawText(img, W, H, white, nameFree(p).trim().toUpperCase(), 296, 269, s);
-  roundBox(img, W, 32, 290, 1136, 300, 24, [47, 50, 56]);
-  roundBox(img, W, 35, 293, 1130, 294, 21, [23, 24, 27]);
+  roundBox(img, W, 32, 290, 1136, 300, 24, [53, 82, 109]);
+  roundBox(img, W, 35, 293, 1130, 294, 21, [13, 42, 69]);
   const rows = p.marks.length ? p.marks : [Array(p.size).fill("no")];
   const gap = 8;
   const S = p.size > 12 ? 40 : 48;
@@ -773,7 +773,7 @@ async function nameImage(env, origin, p) {
   rows.forEach(
     (row, r) => row.forEach((m, i) => {
       const c = S / 8;
-      const color = m !== "right" ? NAME_COLORS[m] : (px, py) => py < S - 2 * c ? NAME_COLORS.right : (Math.floor(px / c) + Math.floor((py - (S - 2 * c)) / c)) % 2 ? NAME_INK : [244, 244, 242];
+      const color = m !== "right" ? NAME_COLORS[m] : (px, py) => py < S - 2 * c ? NAME_COLORS.right : (Math.floor(px / c) + Math.floor((py - (S - 2 * c)) / c)) % 2 ? NAME_INK : [244, 241, 234];
       roundBox(img, W, 72 + i * (S + gap), top + r * (S + gap), S, S, 7, color);
     })
   );
