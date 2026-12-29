@@ -426,7 +426,7 @@ async function readCounts(env) {
 const SCORE_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const SCORE_WEIGHTS = [1, 1, 2, 3, 3];
 const CARD_ORIGIN = "https://gwctrivia.com";
-const CARD_DESIGN = 4;
+const CARD_DESIGN = 5;
 function scoreFlagName(s) {
   if (s >= 100) return "checkered";
   if (s >= 80) return "green";
@@ -630,7 +630,7 @@ async function cardResponse(request, env, url, param, read = readScoreParam, dra
   }
 }
 const NAME_GAME = "Name Rail";
-const NAME_CARD_DESIGN = 3;
+const NAME_CARD_DESIGN = 4;
 const NAME_NUMBERS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const NAME_MARKS = ["no", "place", "right", "empty"];
 function readNameCode(code) {
