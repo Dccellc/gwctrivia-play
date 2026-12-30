@@ -869,6 +869,28 @@ async function countName(request, env) {
   }
   return answer(204);
 }
+const DIECAST_SITE = "https://gwcdiecast.com";
+async function diecastOfTheDay() {
+  const get = (path) => fetch(DIECAST_SITE + path, { redirect: "manual", signal: AbortSignal.timeout(9e3) });
+  const kind = (r, type) => r.status === 200 && (r.headers.get("content-type") ?? "").startsWith(type);
+  const about = await get("/api/diecast-of-the-day");
+  const car = kind(about, "application/json") ? await about.json() : null;
+  if (!car || !/^DCCE-RR-\d{6}$/.test(car.rr) || typeof car.title !== "string") return answer(404);
+  const picture = await get(`/api/car-picture/${car.rr}`);
+  if (!kind(picture, "image/webp")) return answer(404);
+  const credit = picture.headers.get("x-car-credit");
+  return new Response(picture.body, {
+    headers: {
+      "content-type": "image/webp",
+      "cache-control": "private, max-age=300",
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": "noindex, nofollow",
+      "x-car": car.rr,
+      "x-car-title": encodeURIComponent(car.title.slice(0, 200)),
+      ...credit ? { "x-car-credit": credit } : {}
+    }
+  });
+}
 const pageInPlace = (r) => r.ok && (r.headers.get("content-type") || "").includes("text/html");
 async function serveAsset(request, env, url) {
   const res = await env.ASSETS.fetch(request);
@@ -942,6 +964,14 @@ var stdin_default = {
         return await (url.pathname === "/api/today" ? todayStats : allTimeStats)(request, env, url);
       } catch {
         return answer(500);
+      }
+    }
+    if (url.pathname === "/api/diecast-of-the-day") {
+      if (request.method !== "GET") return answer(405);
+      try {
+        return await diecastOfTheDay();
+      } catch {
+        return answer(404);
       }
     }
     if (url.pathname === "/api/posted") {
